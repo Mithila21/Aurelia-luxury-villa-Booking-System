@@ -57,6 +57,8 @@ export default function Admin() {
   const [filter, setFilter] = useState('all'); // 'all' | 'pending' | 'confirmed'
   const [searchTerm, setSearchTerm] = useState('');
   const [actionError, setActionError] = useState('');
+
+  // Custom delete confirmation modal state
   const [bookingToDelete, setBookingToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -232,31 +234,41 @@ export default function Admin() {
     await signOut(auth);
   };
 
-  const handleConfirm = async (id) => {
+  // Prevent confirming overlapping pending inquiries
+  const handleConfirm = async (booking) => {
     setActionError('');
+
+    if (isRangeOverlapping(booking.checkIn, booking.checkOut)) {
+      setActionError(
+        `Cannot confirm ${booking.reference || 'this inquiry'}: dates ${booking.checkIn} to ${booking.checkOut} overlap with an already confirmed booking.`
+      );
+      return;
+    }
+
     try {
-      await updateDoc(doc(db, 'bookings', id), { status: 'confirmed' });
+      await updateDoc(doc(db, 'bookings', booking.id), { status: 'confirmed' });
     } catch (err) {
       console.error(err);
       setActionError('Could not confirm booking.');
     }
   };
 
-    const handleConfirmDelete = async () => {
+  // Custom modal delete confirmation handler
+  const handleConfirmDelete = async () => {
     if (!bookingToDelete) return;
     setActionError('');
     setDeleting(true);
     try {
-        await deleteDoc(doc(db, 'bookings', bookingToDelete.id));
-        setBookingToDelete(null);
+      await deleteDoc(doc(db, 'bookings', bookingToDelete.id));
+      setBookingToDelete(null);
     } catch (err) {
-        console.error(err);
-        setActionError('Could not delete booking.');
-        setBookingToDelete(null);
+      console.error(err);
+      setActionError('Could not delete booking.');
+      setBookingToDelete(null);
     } finally {
-        setDeleting(false);
+      setDeleting(false);
     }
-    };
+  };
 
   // Form 1 Submit: Add Direct Guest Booking
   const handleAddGuestBooking = async (e) => {
@@ -287,7 +299,7 @@ export default function Admin() {
       return;
     }
     if (!/^(\+94\d{9}|0\d{9}|\+\d{10,14})$/.test(cleanedPhone)) {
-      setGuestError('Please enter a valid mobile number (e.g. 0771234567 or +94 771234567).');
+      setGuestError('Please enter a valid mobile number (e.g. 0779703799 or +94 779703799).');
       return;
     }
     if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
@@ -392,7 +404,9 @@ export default function Admin() {
   }, [bookings, filter, searchTerm]);
 
   const pendingCount = bookings.filter((b) => b.status === 'pending').length;
-  const confirmedCount = bookings.filter((b) => b.status === 'confirmed' && b.source !== 'maintenance').length;
+  const confirmedCount = bookings.filter(
+    (b) => b.status === 'confirmed' && b.source !== 'maintenance'
+  ).length;
   const maintenanceCount = bookings.filter((b) => b.source === 'maintenance').length;
 
   if (authLoading) {
@@ -811,7 +825,7 @@ export default function Admin() {
                       required
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="0771234567"
+                      placeholder="0779703799"
                       className="w-full bg-[#F9F7F2] border border-[#D8D1C2] rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#1A2F26] focus:ring-2 focus:ring-[#1A2F26]/10"
                     />
                   </div>
@@ -1029,176 +1043,192 @@ export default function Admin() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFECE4]">
-                  {filteredBookings.map((b) => (
-                    <tr key={b.id} className="hover:bg-[#FAF8F4] transition-colors">
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <span className="font-mono text-xs font-semibold px-2 py-1 rounded bg-[#EFECE4] text-[#1A2F26]">
-                          {b.reference || '—'}
-                        </span>
-                      </td>
+                  {filteredBookings.map((b) => {
+                    const hasConflict =
+                      b.status !== 'confirmed' && isRangeOverlapping(b.checkIn, b.checkOut);
 
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <div className="text-xs font-semibold text-[#1C1B19]">
-                          {b.checkIn}
-                        </div>
-                        <div className="text-[11px] text-[#8A8478]">to {b.checkOut}</div>
-                      </td>
-
-                      <td className="px-5 py-4 text-xs text-[#5C5A54]">
-                        {b.villaId === 'default' || !b.villaId ? 'Any Villa' : b.villaId}
-                      </td>
-
-                      <td className="px-5 py-4 space-y-1">
-                        {b.guestName && (
-                          <div className="font-semibold text-[#1C1B19]">{b.guestName}</div>
-                        )}
-                        {b.guestPhone && (
-                          <a
-                            href={`tel:${b.guestPhone}`}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1A2F26] hover:text-[#B89B5E] transition-colors"
-                          >
-                            <Phone className="w-3 h-3" />
-                            {b.guestPhone}
-                          </a>
-                        )}
-                        {b.guestEmail && (
-                          <div className="flex items-center gap-1.5 text-xs text-[#5C5A54]">
-                            <Mail className="w-3 h-3 shrink-0" />
-                            <span>{b.guestEmail}</span>
-                          </div>
-                        )}
-                        {b.adults > 0 && (
-                          <div className="flex items-center gap-1.5 text-xs text-[#5C5A54]">
-                            <Users className="w-3 h-3 shrink-0" />
-                            <span>
-                              {b.adults} Adult(s)
-                              {b.children > 0 ? `, ${b.children} Child(ren)` : ''}
-                            </span>
-                          </div>
-                        )}
-                        {b.packageName && (
-                          <span className="inline-block text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 rounded bg-[#B89B5E]/15 text-[#8A6F32]">
-                            {b.packageName}
+                    return (
+                      <tr key={b.id} className="hover:bg-[#FAF8F4] transition-colors">
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span className="font-mono text-xs font-semibold px-2 py-1 rounded bg-[#EFECE4] text-[#1A2F26]">
+                            {b.reference || '—'}
                           </span>
-                        )}
-                        {b.specialNotes && (
-                          <div className="text-xs text-[#5C5A54] italic bg-[#F9F7F2] border-l-2 border-[#B89B5E] pl-2 py-0.5 mt-1">
-                            {b.specialNotes}
+                        </td>
+
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <div className="text-xs font-semibold text-[#1C1B19]">
+                            {b.checkIn}
                           </div>
-                        )}
-                      </td>
+                          <div className="text-[11px] text-[#8A8478]">to {b.checkOut}</div>
+                        </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#5C5A54] font-medium">
-                          {b.source || 'direct'}
-                        </span>
-                      </td>
+                        <td className="px-5 py-4 text-xs text-[#5C5A54]">
+                          {b.villaId === 'default' || !b.villaId ? 'Any Villa' : b.villaId}
+                        </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] uppercase tracking-[0.16em] font-semibold ${
-                            b.source === 'maintenance'
-                              ? 'bg-[#F3E5E3] text-[#8C3A32]'
-                              : b.status === 'confirmed'
-                              ? 'bg-[#1A2F26] text-[#F9F7F2]'
-                              : 'bg-[#B89B5E]/20 text-[#8A6F32]'
-                          }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              b.source === 'maintenance'
-                                ? 'bg-[#8C3A32]'
-                                : b.status === 'confirmed'
-                                ? 'bg-emerald-400'
-                                : 'bg-[#B89B5E]'
-                            }`}
-                          />
-                          {b.source === 'maintenance' ? 'blocked' : b.status}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          {b.status !== 'confirmed' && (
-                            <button
-                              onClick={() => handleConfirm(b.id)}
-                              className="px-3 py-1.5 rounded-lg bg-[#1A2F26] hover:bg-[#13221B] text-[#F9F7F2] text-[10px] uppercase tracking-[0.16em] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
-                              title="Confirm & block dates"
-                            >
-                              <Check className="w-3 h-3 text-[#B89B5E]" />
-                              Confirm
-                            </button>
+                        <td className="px-5 py-4 space-y-1">
+                          {b.guestName && (
+                            <div className="font-semibold text-[#1C1B19]">{b.guestName}</div>
                           )}
-                          <button
-                            onClick={() => setBookingToDelete(b)}
-                            className="p-2 rounded-lg border border-[#D8D1C2] text-[#5C5A54] hover:text-red-700 hover:border-red-300 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Delete"
-                            aria-label="Delete booking"
+                          {b.guestPhone && (
+                            <a
+                              href={`tel:${b.guestPhone}`}
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1A2F26] hover:text-[#B89B5E] transition-colors"
                             >
-                            <Trash2 className="w-3.5 h-3.5" />
+                              <Phone className="w-3 h-3" />
+                              {b.guestPhone}
+                            </a>
+                          )}
+                          {b.guestEmail && (
+                            <div className="flex items-center gap-1.5 text-xs text-[#5C5A54]">
+                              <Mail className="w-3 h-3 shrink-0" />
+                              <span>{b.guestEmail}</span>
+                            </div>
+                          )}
+                          {b.adults > 0 && (
+                            <div className="flex items-center gap-1.5 text-xs text-[#5C5A54]">
+                              <Users className="w-3 h-3 shrink-0" />
+                              <span>
+                                {b.adults} Adult(s)
+                                {b.children > 0 ? `, ${b.children} Child(ren)` : ''}
+                              </span>
+                            </div>
+                          )}
+                          {b.packageName && (
+                            <span className="inline-block text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 rounded bg-[#B89B5E]/15 text-[#8A6F32]">
+                              {b.packageName}
+                            </span>
+                          )}
+                          {b.specialNotes && (
+                            <div className="text-xs text-[#5C5A54] italic bg-[#F9F7F2] border-l-2 border-[#B89B5E] pl-2 py-0.5 mt-1">
+                              {b.specialNotes}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#5C5A54] font-medium">
+                            {b.source || 'direct'}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] uppercase tracking-[0.16em] font-semibold ${
+                              b.source === 'maintenance'
+                                ? 'bg-[#F3E5E3] text-[#8C3A32]'
+                                : b.status === 'confirmed'
+                                ? 'bg-[#1A2F26] text-[#F9F7F2]'
+                                : 'bg-[#B89B5E]/20 text-[#8A6F32]'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                b.source === 'maintenance'
+                                  ? 'bg-[#8C3A32]'
+                                  : b.status === 'confirmed'
+                                  ? 'bg-emerald-400'
+                                  : 'bg-[#B89B5E]'
+                              }`}
+                            />
+                            {b.source === 'maintenance' ? 'blocked' : b.status}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {b.status !== 'confirmed' &&
+                              (hasConflict ? (
+                                <span
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#F3E5E3] text-[#8C3A32] text-[10px] uppercase tracking-[0.14em] font-semibold inline-flex items-center gap-1"
+                                  title="Overlaps with an already confirmed booking"
+                                >
+                                  <AlertCircle className="w-3 h-3" />
+                                  Conflict
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleConfirm(b)}
+                                  className="px-3 py-1.5 rounded-lg bg-[#1A2F26] hover:bg-[#13221B] text-[#F9F7F2] text-[10px] uppercase tracking-[0.16em] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  title="Confirm & block dates"
+                                >
+                                  <Check className="w-3 h-3 text-[#B89B5E]" />
+                                  Confirm
+                                </button>
+                              ))}
+
+                            <button
+                              onClick={() => setBookingToDelete(b)}
+                              className="p-2 rounded-lg border border-[#D8D1C2] text-[#5C5A54] hover:text-red-700 hover:border-red-300 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="Delete"
+                              aria-label="Delete booking"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </section>
       </main>
+
       {/* Custom Delete Confirmation Modal */}
-        {bookingToDelete && (
+      {bookingToDelete && (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
-            onClick={() => !deleting && setBookingToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+          onClick={() => !deleting && setBookingToDelete(null)}
         >
-            <div
+          <div
             className="w-full max-w-md bg-[#F9F7F2] border border-[#E4DFD3] rounded-2xl p-6 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.3)]"
             onClick={(e) => e.stopPropagation()}
-            >
+          >
             <div className="flex items-start gap-4">
-                <div className="w-11 h-11 rounded-xl bg-[#F3E5E3] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-[#F3E5E3] flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5 text-[#8C3A32]" />
-                </div>
-                <div className="space-y-1">
+              </div>
+              <div className="space-y-1">
                 <h3 className="font-editorial text-xl text-[#1A2F26]">
-                    Delete Record?
+                  Delete Record?
                 </h3>
                 <p className="text-xs text-[#5C5A54] leading-relaxed">
-                    You are about to permanently remove{' '}
-                    <strong className="text-[#1C1B19]">
+                  You are about to permanently remove{' '}
+                  <strong className="text-[#1C1B19]">
                     {bookingToDelete.reference || 'this record'}
-                    </strong>
-                    {bookingToDelete.guestName ? ` for ${bookingToDelete.guestName}` : ''} (
-                    {bookingToDelete.checkIn} to {bookingToDelete.checkOut}). This action
-                    cannot be undone and will free up those dates on the calendar.
+                  </strong>
+                  {bookingToDelete.guestName ? ` for ${bookingToDelete.guestName}` : ''} (
+                  {bookingToDelete.checkIn} to {bookingToDelete.checkOut}). This action
+                  cannot be undone and will free up those dates on the calendar.
                 </p>
-                </div>
+              </div>
             </div>
 
             <div className="mt-6 flex items-center justify-end gap-3">
-                <button
+              <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setBookingToDelete(null)}
                 className="px-4 py-2.5 rounded-lg border border-[#D8D1C2] bg-white hover:bg-[#EFECE4] text-[#5C5A54] text-[11px] uppercase tracking-[0.16em] font-medium transition-colors disabled:opacity-60 cursor-pointer"
-                >
+              >
                 Cancel
-                </button>
-                <button
+              </button>
+              <button
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
                 className="px-4 py-2.5 rounded-lg bg-[#8C3A32] hover:bg-[#752F28] text-[#F9F7F2] text-[11px] uppercase tracking-[0.16em] font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
-                >
+              >
                 <Trash2 className="w-3.5 h-3.5" />
                 {deleting ? 'Deleting...' : 'Delete Permanently'}
-                </button>
+              </button>
             </div>
-            </div>
+          </div>
         </div>
-        )}
+      )}
     </div>
   );
 }

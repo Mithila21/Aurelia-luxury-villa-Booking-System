@@ -35,3 +35,22 @@
   font-weight: 600 !important;
   border-radius: 50% !important;
 }
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background-color: #1A2F26;
+  color: #F9F7F2;
+}
+
+/* Softer DayPicker day hover & selected range look */
+.rdp-day_button {
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.rdp-day_button:not(:disabled):hover {
+  background-color: #EFECE4 !important;
+  color: #1A2F26 !important;
+}
