@@ -1,1 +1,37 @@
 @import "tailwindcss";
+
+/* DayPicker theme colors */
+.rdp-root {
+  --rdp-accent-color: #1A2F26;
+  --rdp-accent-background-color: #EFECE4;
+}
+
+/* Past dates (soft grey, unclickable) */
+.rdp-disabled .rdp-day_button,
+.rdp-day.rdp-disabled button {
+  color: #8A8478 !important;
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+}
+
+/* Confirmed / Booked / Locked dates (red & crossed out) */
+.rdp-booked .rdp-day_button,
+.rdp-day.rdp-booked button,
+.rdp-booked {
+  color: #8C3A32 !important;
+  background-color: #F3E5E3 !important;
+  text-decoration: line-through !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+  border-radius: 50% !important;
+  font-weight: 600 !important;
+}
+
+/* Pending inquiries highlight on Admin calendar */
+.rdp-pending .rdp-day_button,
+.rdp-day.rdp-pending button {
+  background-color: rgba(184, 155, 94, 0.28) !important;
+  color: #8A6F32 !important;
+  font-weight: 600 !important;
+  border-radius: 50% !important;
+}

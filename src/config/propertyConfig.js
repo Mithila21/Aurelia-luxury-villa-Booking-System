@@ -9,9 +9,9 @@ export const PROPERTY_CONFIG = {
     coordinates: '6°01\'26.4"N 80°47\'49.2"E',
   },
   contact: {
-    email: 'reservations@aureliasanctuary.com',
-    phone: '+94 47 224 8900',
-    whatsappNumber: '94472248900',
+    email: 'mithiladamruwan21@gmail.com',
+    phone: '+94 77 970 3799',
+    whatsappNumber: '94779703799',
     address: 'Cliffside Cove Road, Unakuruwa, Tangalle 82200, Sri Lanka',
     googleMapsUrl: 'https://maps.google.com/?q=Tangalle,Sri+Lanka',
     socials: [

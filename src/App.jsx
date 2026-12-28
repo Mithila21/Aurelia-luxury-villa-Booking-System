@@ -1,3 +1,5 @@
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from './lib/firebase';
 import { useState, useEffect } from 'react';
 import Snowfall from 'react-snowfall';
 import { AnimatePresence } from 'framer-motion';
@@ -47,6 +49,9 @@ export default function App() {
   const [selectedVilla, setSelectedVilla] = useState('');
   const [selectedPackage, setSelectedPackage] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [specialNotes, setSpecialNotes] = useState('');
   const [formErrors, setFormErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquiryResult, setInquiryResult] = useState(null);
@@ -109,7 +114,7 @@ export default function App() {
     setTimeout(() => scrollToSection('booking-inquiry'), 120);
   };
 
-  const handleInquirySubmit = (e) => {
+  const handleInquirySubmit = async (e) => {
     e.preventDefault();
     const errors = {};
     const todayStr = new Date().toISOString().split('T')[0];
@@ -127,20 +132,55 @@ export default function App() {
       errors.guestEmail = 'Please enter a valid email address.';
     }
 
+    if (!guestName.trim()) {
+      errors.guestName = 'Full name is required.';
+    }
+
+    const cleanedPhone = guestPhone.replace(/[\s\-()]/g, '');
+
+    if (!guestPhone.trim()) {
+      errors.guestPhone = 'Mobile number is required so our team can contact you.';
+    } else if (!/^(\+94\d{9}|0\d{9}|\+\d{10,14})$/.test(cleanedPhone)) {
+      errors.guestPhone = 'Please enter a valid mobile number (e.g. 0771234567 or +94 771234567).';
+    }
+
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
     setIsSubmitting(true);
     setInquiryResult(null);
 
-    setTimeout(() => {
+    try {
+      const reference = `AUR-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      // 1. Firestore එකේ save වෙනවා
+      await addDoc(collection(db, 'bookings'), {
+        reference,
+        guestName: guestName.trim(),
+        guestPhone: guestPhone.trim(),
+        guestEmail: guestEmail || '',
+        specialNotes: specialNotes.trim(),
+        villaId: selectedVilla || 'default',
+        packageName: selectedPackage || '',
+        checkIn,
+        checkOut,
+        adults,
+        children,
+        status: 'pending',
+        source: 'direct',
+        createdAt: serverTimestamp(),
+      });
+
+      // 2. මේ පේළිය තමයි අඩුවෙලා තිබ්බේ
       const nights = Math.round(
-        (new Date(checkOut + 'T00:00:00') - new Date(checkIn + 'T00:00:00')) / (1000 * 60 * 60 * 24)
+        (new Date(checkOut + 'T00:00:00') - new Date(checkIn + 'T00:00:00')) /
+          (1000 * 60 * 60 * 24)
       );
-      setIsSubmitting(false);
+
+      // 3. Confirmation card + WhatsApp Fast-Track button එක පෙන්නනවා
       setInquiryResult({
         status: 'sent',
-        reference: `AUR-${Math.floor(100000 + Math.random() * 900000)}`,
+        reference,
         nights,
         checkInFormatted: formatReadableDate(checkIn),
         checkOutFormatted: formatReadableDate(checkOut),
@@ -150,19 +190,29 @@ export default function App() {
         villa: selectedVilla || 'Any Available Sanctuary Villa',
         email: guestEmail || 'Concierge Direct Callback / Email',
       });
-    }, 750);
+    } catch (err) {
+      console.error('Error saving booking inquiry:', err);
+      setFormErrors({ submit: 'Could not submit inquiry. Please try WhatsApp instead.' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const buildWhatsAppUrl = () => {
-    const villaText = selectedVilla ? ` for ${selectedVilla}` : '';
-    const pkgText = selectedPackage ? ` (${selectedPackage} Offer)` : '';
-    const message = `Greetings Aurelia Sanctuary Concierge, I would like to inquire about availability${villaText}${pkgText} from ${formatReadableDate(
-      checkIn
-    )} to ${formatReadableDate(checkOut)} for ${adults} Adult(s)${
-      children > 0 ? ` and ${children} Child(ren)` : ''
-    }.`;
-    return `https://wa.me/${PROPERTY_CONFIG.contact.whatsappNumber}?text=${encodeURIComponent(message)}`;
-  };
+  const buildWhatsAppUrl = (refOverride = '') => {
+  const villaText = selectedVilla ? ` for ${selectedVilla}` : '';
+  const pkgText = selectedPackage ? ` (${selectedPackage} Offer)` : '';
+  const ref = refOverride || inquiryResult?.reference;
+  const refText = ref ? ` [Ref: ${ref}]` : '';
+  const nameText = guestName.trim() ? ` My name is ${guestName.trim()}.` : '';
+  const notesText = specialNotes.trim() ? ` Special Notes: ${specialNotes.trim()}.` : '';
+  const message = `Greetings Aurelia Sanctuary Concierge,${nameText} I would like to inquire about availability${villaText}${pkgText} from ${formatReadableDate(
+    checkIn
+  )} to ${formatReadableDate(checkOut)} for ${adults} Adult(s)${
+    children > 0 ? ` and ${children} Child(ren)` : ''
+  }.${notesText}${refText}`;
+
+  return `https://wa.me/${PROPERTY_CONFIG.contact.whatsappNumber}?text=${encodeURIComponent(message)}`;
+};
 
   const navLinks = [
     { label: 'Home', id: 'home' },
@@ -234,6 +284,12 @@ export default function App() {
         setSelectedPackage={setSelectedPackage}
         guestEmail={guestEmail}
         setGuestEmail={setGuestEmail}
+        guestPhone={guestPhone}
+        setGuestPhone={setGuestPhone}
+        guestName={guestName}
+        setGuestName={setGuestName}
+        specialNotes={specialNotes}
+        setSpecialNotes={setSpecialNotes}
         formErrors={formErrors}
         setFormErrors={setFormErrors}
         isSubmitting={isSubmitting}
