@@ -299,7 +299,7 @@ export default function Admin() {
       return;
     }
     if (!/^(\+94\d{9}|0\d{9}|\+\d{10,14})$/.test(cleanedPhone)) {
-      setGuestError('Please enter a valid mobile number (e.g. 0779703799 or +94 779703799).');
+      setGuestError('Please enter a valid mobile number (e.g. 0771234567 or +94 771234567).');
       return;
     }
     if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
@@ -825,7 +825,7 @@ export default function Admin() {
                       required
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="0779703799"
+                      placeholder="0771234567"
                       className="w-full bg-[#F9F7F2] border border-[#D8D1C2] rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#1A2F26] focus:ring-2 focus:ring-[#1A2F26]/10"
                     />
                   </div>

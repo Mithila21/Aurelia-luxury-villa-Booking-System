@@ -446,7 +446,7 @@ export default function BookingBar({
                   id="guest-phone"
                   type="tel"
                   required
-                  placeholder="0779703799"
+                  placeholder="0771234567"
                   value={guestPhone}
                   onChange={(e) => {
                     setGuestPhone(e.target.value);
